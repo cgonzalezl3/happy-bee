@@ -2,6 +2,12 @@
 
 Aplicación Flutter para apoderados y guía de cepillado dental infantil. Los perfiles infantiles no tienen correo, contraseña ni cuenta propia de Firebase Auth: el apoderado autenticado selecciona un perfil y entrega el dispositivo al niño.
 
+## Repositorio y release
+
+- Repositorio público: https://github.com/cgonzalezl3/happy-bee
+- Release `v1.0.0`: https://github.com/cgonzalezl3/happy-bee/releases/tag/v1.0.0
+- Binarios publicados: `app-release.apk` y `app-release.aab`, cuyos hashes coinciden con `docs/release-verification.md`.
+
 ## Tecnologías y requisitos
 
 - Flutter y Dart con Material 3.
