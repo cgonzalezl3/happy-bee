@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function sesionValida(childId, sessionId, requiereActiva) {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/brushing_sessions/$(sessionId))
+        && firestore.get(/databases/(default)/documents/brushing_sessions/$(sessionId)).data.apoderadoUid == request.auth.uid
+        && firestore.get(/databases/(default)/documents/brushing_sessions/$(sessionId)).data.childId == childId
+        && (!requiereActiva
+          || firestore.get(/databases/(default)/documents/brushing_sessions/$(sessionId)).data.estado == 'en_curso');
+    }
+
+    match /evidencias_cepillado/{apoderadoUid}/{childId}/{sessionId}.jpg {
+      allow get: if request.auth != null
+        && request.auth.uid == apoderadoUid
+        && sesionValida(childId, sessionId, false);
+      allow create, update: if request.auth != null
+        && request.auth.uid == apoderadoUid
+        && sesionValida(childId, sessionId, true)
+        && request.resource.contentType == 'image/jpeg'
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024;
+      allow list, delete: if false;
+    }
+
+    match /{ruta=**} {
+      allow read, write: if false;
+    }
+  }
+}

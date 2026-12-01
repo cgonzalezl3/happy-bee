@@ -1,0 +1,38 @@
+name: happy_bee
+description: Aplicación móvil de seguimiento de cepillado dental infantil.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  camera: ^0.12.2
+  cloud_firestore: ^6.0.0
+  firebase_auth: ^6.0.0
+  firebase_core: ^4.0.0
+  firebase_storage: ^13.6.1
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  permission_handler: ^13.0.2
+
+dev_dependencies:
+  fake_cloud_firestore: ^4.4.0
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/logo/
+  fonts:
+    - family: LouisGeorgeCafe
+      fonts:
+        - asset: assets/brand/typography/LouisGeorgeCafe-Bold.ttf
+          weight: 700
+    - family: Heatwood
+      fonts:
+        - asset: assets/brand/typography/Heatwood.ttf

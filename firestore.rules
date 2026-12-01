@@ -1,0 +1,156 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function autenticado() {
+      return request.auth != null;
+    }
+
+    function esApoderado(uid) {
+      return autenticado()
+        && request.auth.uid == uid
+        && exists(/databases/$(database)/documents/usuarios/$(uid))
+        && get(/databases/$(database)/documents/usuarios/$(uid)).data.rol == 'apoderado';
+    }
+
+    function textoValido(valor, maximo) {
+      return valor is string && valor.size() > 0 && valor.size() <= maximo;
+    }
+
+    function usuarioValido(data) {
+      return data.keys().hasAll([
+          'uid', 'rol', 'nombre', 'apellido', 'correo', 'rut', 'telefono', 'creadoEn'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'rol', 'nombre', 'apellido', 'correo', 'rut', 'telefono', 'creadoEn'
+        ])
+        && data.uid == request.auth.uid
+        && data.rol == 'apoderado'
+        && textoValido(data.nombre, 80)
+        && textoValido(data.apellido, 80)
+        && textoValido(data.correo, 254)
+        && textoValido(data.rut, 20)
+        && textoValido(data.telefono, 30)
+        && data.creadoEn == request.time;
+    }
+
+    function perfilInfantilValido(data) {
+      return data.keys().hasAll([
+          'apoderadoUid', 'nombre', 'apellido', 'fechaNacimiento', 'sexo',
+          'creadoEn', 'actualizadoEn'
+        ])
+        && data.keys().hasOnly([
+          'apoderadoUid', 'nombre', 'apellido', 'fechaNacimiento', 'sexo',
+          'creadoEn', 'actualizadoEn'
+        ])
+        && data.apoderadoUid == request.auth.uid
+        && textoValido(data.nombre, 80)
+        && textoValido(data.apellido, 80)
+        && data.fechaNacimiento is string
+        && data.fechaNacimiento.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.sexo in ['Femenino', 'Masculino', 'Otro']
+        && data.actualizadoEn == request.time;
+    }
+
+    function evidenciaValida(data) {
+      return (data.estadoEvidencia == 'pendiente'
+          && data.evidenciaUrl == null
+          && data.motivoEvidencia == null
+          && data.capturadaEn == null
+          && data.evidenciaContentType == null
+          && data.evidenciaTamanoBytes == null)
+        || (data.estadoEvidencia == 'obtenida'
+          && data.evidenciaUrl is string
+          && data.evidenciaUrl.matches('^gs://.*$')
+          && data.motivoEvidencia == null
+          && data.capturadaEn is timestamp
+          && data.evidenciaContentType == 'image/jpeg'
+          && data.evidenciaTamanoBytes is int
+          && data.evidenciaTamanoBytes > 0
+          && data.evidenciaTamanoBytes <= 5 * 1024 * 1024)
+        || (data.estadoEvidencia == 'no_obtenida'
+          && data.evidenciaUrl == null
+          && data.motivoEvidencia in [
+            'permiso_denegado', 'error_camara', 'error_subida', 'omitida'
+          ]
+          && data.capturadaEn == null
+          && data.evidenciaContentType == null
+          && data.evidenciaTamanoBytes == null);
+    }
+
+    function sesionCepilladoValida(data) {
+      return data.keys().hasAll([
+          'childId', 'apoderadoUid', 'fecha', 'finalizadaEn', 'duracionSegundos',
+          'estado', 'momentoCapturaSegundos', 'evidenciaUrl', 'estadoEvidencia',
+          'motivoEvidencia', 'capturaSolicitadaEn', 'capturadaEn',
+          'evidenciaContentType', 'evidenciaTamanoBytes', 'creadoEn', 'actualizadoEn'
+        ])
+        && data.keys().hasOnly([
+          'childId', 'apoderadoUid', 'fecha', 'finalizadaEn', 'duracionSegundos',
+          'estado', 'momentoCapturaSegundos', 'evidenciaUrl', 'estadoEvidencia',
+          'motivoEvidencia', 'capturaSolicitadaEn', 'capturadaEn',
+          'evidenciaContentType', 'evidenciaTamanoBytes', 'creadoEn', 'actualizadoEn'
+        ])
+        && data.apoderadoUid == request.auth.uid
+        && exists(/databases/$(database)/documents/perfiles_infantiles/$(data.childId))
+        && get(/databases/$(database)/documents/perfiles_infantiles/$(data.childId)).data.apoderadoUid == request.auth.uid
+        && data.fecha is timestamp
+        && (data.finalizadaEn == null || data.finalizadaEn is timestamp)
+        && data.duracionSegundos is int
+        && data.duracionSegundos >= 0
+        && data.estado in ['en_curso', 'finalizada']
+        && ((data.estado == 'en_curso'
+            && data.finalizadaEn == null
+            && data.duracionSegundos == 0)
+          || (data.estado == 'finalizada'
+            && data.finalizadaEn is timestamp))
+        && data.momentoCapturaSegundos is int
+        && data.momentoCapturaSegundos >= 30
+        && data.momentoCapturaSegundos <= 100
+        && (data.capturaSolicitadaEn == null || data.capturaSolicitadaEn is timestamp)
+        && data.creadoEn is timestamp
+        && data.actualizadoEn == request.time
+        && evidenciaValida(data);
+    }
+
+    match /usuarios/{uid} {
+      allow create: if autenticado()
+        && request.auth.uid == uid
+        && usuarioValido(request.resource.data);
+      allow read: if esApoderado(uid);
+      allow update, delete: if false;
+    }
+
+    match /perfiles_infantiles/{perfilId} {
+      allow create: if esApoderado(request.resource.data.apoderadoUid)
+        && perfilInfantilValido(request.resource.data)
+        && request.resource.data.creadoEn == request.time;
+      allow read: if esApoderado(resource.data.apoderadoUid);
+      allow update: if esApoderado(resource.data.apoderadoUid)
+        && request.resource.data.apoderadoUid == resource.data.apoderadoUid
+        && request.resource.data.creadoEn == resource.data.creadoEn
+        && perfilInfantilValido(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /brushing_sessions/{sessionId} {
+      allow create: if esApoderado(request.resource.data.apoderadoUid)
+        && sesionCepilladoValida(request.resource.data)
+        && request.resource.data.estado == 'en_curso'
+        && request.resource.data.creadoEn == request.time;
+      allow read: if esApoderado(resource.data.apoderadoUid);
+      allow update: if esApoderado(resource.data.apoderadoUid)
+        && resource.data.estado == 'en_curso'
+        && request.resource.data.apoderadoUid == resource.data.apoderadoUid
+        && request.resource.data.childId == resource.data.childId
+        && request.resource.data.fecha == resource.data.fecha
+        && request.resource.data.momentoCapturaSegundos == resource.data.momentoCapturaSegundos
+        && request.resource.data.creadoEn == resource.data.creadoEn
+        && sesionCepilladoValida(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
